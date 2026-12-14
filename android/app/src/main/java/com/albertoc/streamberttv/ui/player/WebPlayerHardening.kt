@@ -229,6 +229,86 @@ object WebPlayerHardening {
     """.trimIndent()
 
     /**
+     * Seek the active embed player by [deltaSeconds] (negative = rewind).
+     * Tries HTML5 video, JW Player, and Video.js across same-origin iframes.
+     */
+    fun seekByScript(deltaSeconds: Int): String {
+        val delta = deltaSeconds.coerceIn(-600, 600)
+        return """
+            (function(){
+              var delta = $delta;
+              var reports = [];
+              function fmt(t){
+                if (!isFinite(t) || t < 0) return '?';
+                var s = Math.floor(t % 60), m = Math.floor((t / 60) % 60), h = Math.floor(t / 3600);
+                function p(n){ return (n < 10 ? '0' : '') + n; }
+                return h > 0 ? (h+':'+p(m)+':'+p(s)) : (m+':'+p(s));
+              }
+              function clamp(v, t){
+                var d = v.duration;
+                if (!isFinite(d) || d <= 0) { v.currentTime = Math.max(0, t); return v.currentTime; }
+                v.currentTime = Math.max(0, Math.min(d - 0.25, t));
+                return v.currentTime;
+              }
+              function eachDoc(fn){
+                try { fn(document, window); } catch(e) {}
+                try {
+                  document.querySelectorAll('iframe').forEach(function(frame){
+                    try {
+                      var idoc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+                      if (idoc) fn(idoc, frame.contentWindow || window);
+                    } catch(e) {}
+                  });
+                } catch(e) {}
+              }
+              eachDoc(function(doc, win){
+                try {
+                  doc.querySelectorAll('video').forEach(function(v){
+                    try {
+                      if (v.readyState < 1 && !(v.duration > 0)) return;
+                      var next = clamp(v, (v.currentTime || 0) + delta);
+                      reports.push('HTML5 '+fmt(next)+(isFinite(v.duration)?('/'+fmt(v.duration)):''));
+                    } catch(e) {}
+                  });
+                } catch(e) {}
+                try {
+                  if (win && typeof win.jwplayer === 'function') {
+                    var p = win.jwplayer();
+                    if (p && p.getPosition && p.seek) {
+                      var pos = p.getPosition() || 0;
+                      var dur = (p.getDuration && p.getDuration()) || 0;
+                      var np = Math.max(0, pos + delta);
+                      if (dur > 0) np = Math.min(dur - 0.25, np);
+                      p.seek(np);
+                      reports.push('JW '+fmt(np)+(dur>0?('/'+fmt(dur)):''));
+                    }
+                  }
+                } catch(e) {}
+                try {
+                  if (win && win.videojs) {
+                    doc.querySelectorAll('.video-js').forEach(function(el){
+                      try {
+                        var vp = win.videojs.getPlayer(el);
+                        if (!vp || !vp.currentTime) return;
+                        var cur = vp.currentTime() || 0;
+                        var dur = (vp.duration && vp.duration()) || 0;
+                        var np = Math.max(0, cur + delta);
+                        if (dur > 0) np = Math.min(dur - 0.25, np);
+                        vp.currentTime(np);
+                        reports.push('VJS '+fmt(np)+(dur>0?('/'+fmt(dur)):''));
+                      } catch(e) {}
+                    });
+                  }
+                } catch(e) {}
+              });
+              if (!reports.length) return 'Seek: no video found';
+              var sign = delta >= 0 ? ('+'+delta+'s') : (delta+'s');
+              return 'Seek '+sign+' → '+reports[0];
+            })();
+        """.trimIndent()
+    }
+
+    /**
      * Temporarily disable pointer-events on high z-index overlays so a cursor click
      * reaches real player controls (CC / gear) instead of invisible ad layers.
      */

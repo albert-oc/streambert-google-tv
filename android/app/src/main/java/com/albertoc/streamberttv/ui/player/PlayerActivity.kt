@@ -692,7 +692,7 @@ class PlayerActivity : ComponentActivity() {
         updateSubsLabel()
         statusView?.text = "Web player ($reason). Use cursor: D-pad move · OK click"
         tipView?.text =
-            "Cursor: ↑↓←→ · OK click · hide cursor then ← audio → subs · Captions=subs · Back=close ad"
+            "Rewind/FF seek · hold ←/→ seek · cursor ↑↓←→ · OK click · short ←/→ audio/subs when cursor hidden"
         PlayerLog.i("web-player reason=$reason url=${url.take(140)}")
         webView?.resumeTimers()
         webView?.onResume()
@@ -852,9 +852,9 @@ class PlayerActivity : ComponentActivity() {
             PlayerLog.i("web-cycle-result $msg")
             statusView?.text = msg
             tipView?.text = if (audio) {
-                "Audio cycled. ← again for next · → for subtitles · D-pad moves cursor when visible"
+                "Audio cycled. ← again for next · → for subtitles · Rewind/FF or hold ←/→ to seek"
             } else {
-                "Subtitles cycled. → again for next · ← for audio · D-pad moves cursor when visible"
+                "Subtitles cycled. → again for next · ← for audio · Rewind/FF or hold ←/→ to seek"
             }
             overlay?.isVisible = true
             updateSubsLabel()
@@ -863,6 +863,62 @@ class PlayerActivity : ComponentActivity() {
             }
             mainHandler.postDelayed({ overlay?.isVisible = false }, 2_800)
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private var lastSeekAtMs = 0L
+
+    /** Seek web embed or ExoPlayer. Positive = forward. */
+    private fun seekBy(deltaSeconds: Int) {
+        if (deltaSeconds == 0) return
+        val now = SystemClock.uptimeMillis()
+        // Key-repeat can fire very fast; throttle so WebView JS isn't flooded.
+        if (now - lastSeekAtMs < 280L) return
+        lastSeekAtMs = now
+        val step = deltaSeconds
+        if (usingExo) {
+            val exo = player ?: return
+            val duration = exo.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+            val target = (exo.currentPosition + step * 1000L).coerceIn(0L, (duration - 250L).coerceAtLeast(0L))
+            exo.seekTo(target)
+            val label = formatPlayerTime(target) + if (exo.duration > 0) " / ${formatPlayerTime(exo.duration)}" else ""
+            val sign = if (step >= 0) "+${step}s" else "${step}s"
+            val msg = "Seek $sign → $label"
+            PlayerLog.i(msg)
+            statusView?.text = msg
+            tipView?.text = "Rewind / FF · or hold ← / → to seek"
+            overlay?.isVisible = true
+            mainHandler.postDelayed({ overlay?.isVisible = false }, 1_800)
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!webFallbackUsed) return
+        PlayerLog.i("web-seek ${step}s")
+        webView?.evaluateJavascript(WebPlayerHardening.seekByScript(step)) { raw ->
+            val msg = raw?.trim('"')?.replace("\\u003E", ">")?.replace("\\/", "/") ?: "Seek…"
+            PlayerLog.i("web-seek-result $msg")
+            statusView?.text = msg
+            tipView?.text = "Rewind / FF · or hold ← / → to seek · short ←/→ = audio/subs when cursor hidden"
+            overlay?.isVisible = true
+            mainHandler.postDelayed({ overlay?.isVisible = false }, 1_800)
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun formatPlayerTime(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val s = (totalSec % 60).toInt()
+        val m = ((totalSec / 60) % 60).toInt()
+        val h = (totalSec / 3600).toInt()
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+
+    private fun seekStepForRepeat(event: KeyEvent?): Int {
+        val repeat = event?.repeatCount ?: 0
+        return when {
+            repeat >= 20 -> 30
+            repeat >= 8 -> 20
+            else -> 10
         }
     }
 
@@ -1076,7 +1132,7 @@ class PlayerActivity : ComponentActivity() {
         val available = textChoices.count { it.override != null }
         val current = textChoices.getOrNull(textIndex)
         subsView?.text = when {
-            !usingExo -> "Subtitles: ← audio / → or Captions when cursor hidden"
+            !usingExo -> "Seek: Rewind/FF or hold ←/→ · Subs: short → / Captions · Audio: short ←"
             available == 0 && externalSubtitleCount == 0 -> "Subtitles: none available from this stream"
             available == 0 -> "Subtitles: $externalSubtitleCount file(s) found, loading…"
             current?.override == null -> "Subtitles: Off ($available available) · ←/→"
@@ -1097,6 +1153,12 @@ class PlayerActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_MEDIA_PLAY,
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_REWIND,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+                KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                KeyEvent.KEYCODE_MEDIA_NEXT,
                 KeyEvent.KEYCODE_CAPTIONS,
                 KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK,
                 -> {
@@ -1129,23 +1191,43 @@ class PlayerActivity : ComponentActivity() {
                     return true
                 }
             }
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            -> {
+                if (inWeb || usingExo) {
+                    seekBy(-seekStepForRepeat(event))
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            -> {
+                if (inWeb || usingExo) {
+                    seekBy(seekStepForRepeat(event))
+                    return true
+                }
+            }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (inWeb) {
-                    // Cursor visible → move pointer. Hidden → cycle audio (CC menu is often ad-covered).
-                    if (cursorView?.isVisible == true) {
-                        moveCursor(-cursorStep(event), 0f)
-                    } else if ((event?.repeatCount ?: 0) == 0) {
-                        cycleWebLanguage(audio = true)
+                    val repeat = event?.repeatCount ?: 0
+                    when {
+                        // Hold ← to rewind (works with or without cursor).
+                        repeat > 0 -> seekBy(-seekStepForRepeat(event))
+                        cursorView?.isVisible == true -> moveCursor(-cursorStep(event), 0f)
+                        else -> cycleWebLanguage(audio = true)
                     }
                     return true
                 }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (inWeb) {
-                    if (cursorView?.isVisible == true) {
-                        moveCursor(cursorStep(event), 0f)
-                    } else if ((event?.repeatCount ?: 0) == 0) {
-                        cycleWebLanguage(audio = false)
+                    val repeat = event?.repeatCount ?: 0
+                    when {
+                        repeat > 0 -> seekBy(seekStepForRepeat(event))
+                        cursorView?.isVisible == true -> moveCursor(cursorStep(event), 0f)
+                        else -> cycleWebLanguage(audio = false)
                     }
                     return true
                 }
@@ -1207,7 +1289,7 @@ class PlayerActivity : ComponentActivity() {
                 if (debugEnabled) debugScroll?.isVisible = overlay?.isVisible == true
                 if (overlay?.isVisible == true) {
                     tipView?.text =
-                        "Hide cursor (wait 5s) then ← audio · → / Captions = subs · OK clicks under tip"
+                        "Rewind/FF seek · hold ←/→ seek · short ←/→ audio/subs (cursor hidden) · OK clicks"
                 } else {
                     showVirtualCursor()
                 }
@@ -1215,7 +1297,12 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         if (usingExo && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-            cycleSubtitleLanguage()
+            val repeat = event?.repeatCount ?: 0
+            if (repeat > 0) {
+                seekBy(if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -seekStepForRepeat(event) else seekStepForRepeat(event))
+            } else {
+                cycleSubtitleLanguage()
+            }
             return true
         }
         return super.onKeyDown(keyCode, event)

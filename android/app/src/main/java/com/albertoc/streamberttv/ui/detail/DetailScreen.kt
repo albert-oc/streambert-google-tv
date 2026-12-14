@@ -354,6 +354,30 @@ fun DetailScreen(
                     .padding(horizontal = 40.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                // Engine first — then only the knobs that matter for that engine.
+                TvDropdown(
+                    label = "Player engine",
+                    value = playerMode,
+                    options = engineOptions,
+                    onSelect = {
+                        playerMode = it
+                        scope.launch { settings.setPlayerMode(it) }
+                    },
+                    modifier = Modifier.fillMaxWidth(0.45f),
+                )
+
+                val webLike = playerMode == MODE_WEB || playerMode == MODE_AUTO
+                val nativeLike = playerMode == MODE_EXO || playerMode == MODE_AUTO
+                Text(
+                    text = when (playerMode) {
+                        MODE_EXO -> "Native player settings"
+                        MODE_AUTO -> "Auto settings (web first; quality applies if native HLS is used)"
+                        else -> "Web player settings"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Muted,
+                )
+
                 Text("Source", style = MaterialTheme.typography.labelMedium, color = Muted)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(sourceOptions, key = { it.value }) { option ->
@@ -373,36 +397,42 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    TvDropdown(
-                        label = "Quality",
-                        value = quality,
-                        options = qualityOptions,
-                        onSelect = {
-                            quality = it
-                            scope.launch { settings.setPreferredQuality(it) }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TvDropdown(
-                        label = "Language",
-                        value = subLang,
-                        options = languageOptions,
-                        onSelect = {
-                            subLang = it
-                            scope.launch { settings.setSubtitleLang(it) }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TvDropdown(
-                        label = "Player engine",
-                        value = playerMode,
-                        options = engineOptions,
-                        onSelect = {
-                            playerMode = it
-                            scope.launch { settings.setPlayerMode(it) }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (webLike) {
+                        TvDropdown(
+                            label = "Subtitle language",
+                            value = subLang,
+                            options = languageOptions,
+                            onSelect = {
+                                subLang = it
+                                scope.launch { settings.setSubtitleLang(it) }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (nativeLike) {
+                        TvDropdown(
+                            label = "Quality",
+                            value = quality,
+                            options = qualityOptions,
+                            onSelect = {
+                                quality = it
+                                scope.launch { settings.setPreferredQuality(it) }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (playerMode == MODE_EXO) {
+                            TvDropdown(
+                                label = "Preferred subtitle",
+                                value = subLang,
+                                options = languageOptions,
+                                onSelect = {
+                                    subLang = it
+                                    scope.launch { settings.setSubtitleLang(it) }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
 
                 if (mediaType == "tv") {
