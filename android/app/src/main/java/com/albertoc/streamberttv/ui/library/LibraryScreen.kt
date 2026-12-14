@@ -1,0 +1,115 @@
+package com.albertoc.streamberttv.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.albertoc.streamberttv.StreambertApp
+import com.albertoc.streamberttv.ui.components.PosterCard
+import com.albertoc.streamberttv.ui.theme.Muted
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun LibraryScreen(onOpen: (String, Int) -> Unit) {
+    val library by StreambertApp.instance.settings.library.collectAsState(initial = emptyList())
+    val history by StreambertApp.instance.settings.history.collectAsState(initial = emptyList())
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 24.dp),
+        contentPadding = PaddingValues(bottom = 64.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
+    ) {
+        item {
+            Text(
+                "My List",
+                style = MaterialTheme.typography.displayMedium,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            )
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    "Continue Watching",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.padding(horizontal = 28.dp),
+                )
+                if (history.isEmpty()) {
+                    Text(
+                        "Nothing watched yet",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    )
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp),
+                    ) {
+                        items(
+                            history,
+                            key = { "${it.mediaType}-${it.id}-${it.season}-${it.episode}-${it.watchedAt}" },
+                        ) { item ->
+                            val subtitle = buildString {
+                                item.season?.let { append("S$it") }
+                                item.episode?.let { append("E$it") }
+                            }.ifBlank { null }
+                            PosterCard(
+                                title = item.title,
+                                posterPath = item.posterPath,
+                                subtitle = subtitle,
+                                showTitle = true,
+                                onClick = { onOpen(item.mediaType, item.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    "Saved",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.padding(horizontal = 28.dp),
+                )
+                if (library.isEmpty()) {
+                    Text(
+                        "Save titles from a detail screen",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    )
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp),
+                    ) {
+                        items(library, key = { "${it.mediaType}-${it.id}" }) { item ->
+                            PosterCard(
+                                title = item.title,
+                                posterPath = item.posterPath,
+                                subtitle = item.year,
+                                showTitle = true,
+                                onClick = { onOpen(item.mediaType, item.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

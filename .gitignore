@@ -4,3 +4,16 @@ download_config.ini
 dist/
 *.zip
 *secret.txt
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/captures/
+*.apk
+*.ap_
+*.aab
