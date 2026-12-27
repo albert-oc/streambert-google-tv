@@ -107,6 +107,7 @@ fun SettingsScreen() {
                 message = "API token saved"
             }
         }
+        message?.let { Text(it, color = Accent, style = MaterialTheme.typography.bodyMedium) }
 
         SettingGroup("Metadata language") {
             listOf("en-US", "es-ES", "es-MX").forEach { value ->
@@ -156,7 +157,6 @@ fun SettingsScreen() {
             }
         }
 
-        message?.let { Text(it, color = Accent, style = MaterialTheme.typography.bodyMedium) }
         Text(
             "Fork of Streambert (GPL-3.0). Upstream: truelockmc/streambert.",
             color = Muted,

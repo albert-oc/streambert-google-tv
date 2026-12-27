@@ -381,6 +381,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun onTracks(tracks: TrackList) {
+        PlayerLog.i("tracks subs=${tracks.subtitles.size} audio=${tracks.audio.size}")
         if (mode != Mode.Menu || !menuShowsTracks) return
         handler.removeCallbacks(tracksTimeoutRunnable)
         showTracksMenu(tracks)

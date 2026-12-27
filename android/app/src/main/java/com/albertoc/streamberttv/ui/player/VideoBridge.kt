@@ -100,7 +100,6 @@ class VideoBridge(
                 if (activeFrame() === frames[frameId]) onState(state)
             }
             "tracks" -> onTracks(TrackList(parseTracks(msg.optJSONArray("text")), parseTracks(msg.optJSONArray("audio"))))
-            "log" -> PlayerLog.i("bridge ${msg.optString("msg").take(160)}")
         }
     }
 
@@ -142,7 +141,10 @@ class VideoBridge(
                 return null;
               }
               function hls(){
-                try { var h = window.hls || window.player && window.player.hls; if (h && h.levels !== undefined) return h; } catch(e){}
+                try {
+                  var h = window.hls || (window.player && window.player.hls) || (window.__JW && window.__JW.state && window.__JW.state.hls);
+                  if (h && h.levels !== undefined) return h;
+                } catch(e){}
                 return null;
               }
               function playVideo(v){
@@ -200,7 +202,31 @@ class VideoBridge(
                     audio.push({ id:'h5:'+i, label: a.label || a.language || ('Audio '+(i+1)), on: !!a.enabled });
                   }
                 } catch(e){}
+                try {
+                  if (!text.length) {
+                    var active = window.__JW && window.__JW.SUB ? window.__JW.SUB.activeKey : null;
+                    rowMenu().forEach(function(r){
+                      var key = r.getAttribute('data-key');
+                      if (key === 'off') return;
+                      var label = r.querySelector('.jw-row-label');
+                      text.push({ id:'row:'+key, label: (label ? label.textContent : r.textContent).trim(), on: key === active });
+                    });
+                  }
+                } catch(e){}
                 post({ type:'tracks', text: text, audio: audio });
+              }
+              // Providers with their own subtitle renderer (vidsrc's "__JW" player) only switch through their menu rows.
+              function rowMenu(){
+                if (!window.__JW) return [];
+                return Array.prototype.slice.call(document.querySelectorAll('.jw-row[data-key]')).filter(function(r){
+                  return /^(off|def:|res:|custom)/.test(r.getAttribute('data-key') || '');
+                });
+              }
+              function clickRow(key){
+                var row = rowMenu().filter(function(r){ return r.getAttribute('data-key') === key; })[0];
+                if (!row) return;
+                row.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true, view:window}));
+                try { if (window.__JW.closeMenus) window.__JW.closeMenus(); } catch(e){}
               }
               function setText(id){
                 var v = pick(), p = jw(), h = hls(), i;
@@ -209,8 +235,10 @@ class VideoBridge(
                     if (p && p.setCurrentCaptions) p.setCurrentCaptions(0);
                     if (h && h.subtitleTracks) h.subtitleTrack = -1;
                     if (v && v.textTracks) for (i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = 'disabled';
+                    clickRow('off');
                     return;
                   }
+                  if (id.indexOf('row:') === 0) { clickRow(id.slice(4)); return; }
                   var kind = id.split(':')[0], n = parseInt(id.split(':')[1], 10);
                   if (kind === 'jw' && p) p.setCurrentCaptions(n);
                   if (kind === 'hls' && h) h.subtitleTrack = n;
