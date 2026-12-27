@@ -31,11 +31,16 @@ import androidx.lifecycle.lifecycleScope
 import com.albertoc.streamberttv.StreambertApp
 import com.albertoc.streamberttv.data.model.HistoryEntry
 import com.albertoc.streamberttv.data.model.SavedPosition
+import com.albertoc.streamberttv.data.source.AniSkip
+import com.albertoc.streamberttv.data.source.HiAnime
 import com.albertoc.streamberttv.data.source.PlayerSources
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
@@ -57,6 +62,9 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var bridge: VideoBridge
     private lateinit var controls: PlayerControlsView
     private lateinit var cursorView: VirtualCursorView
+    private lateinit var hiAnimePlayer: HiAnimeLocalPlayer
+    private var resolveJob: Job? = null
+    private var intro: AniSkip.Interval? = null
     private var debugView: TextView? = null
     private var debugScroll: ScrollView? = null
 
@@ -136,6 +144,7 @@ class PlayerActivity : ComponentActivity() {
         }
         setContentView(rootLayout)
 
+        hiAnimePlayer = HiAnimeLocalPlayer(this)
         webView = buildWebView()
         rootLayout.addView(webView, matchParent())
 
@@ -166,10 +175,12 @@ class PlayerActivity : ComponentActivity() {
         controls.showHint("OK play/pause  ·  ← → seek  ·  ↑ controls  ·  ↓ subtitles & audio", 6_000)
     }
 
-    private fun load(newRequest: PlaybackRequest, startAt: Double?) {
+    /** @param manual the user picked this source, so a remembered HiAnime fallback is not applied. */
+    private fun load(newRequest: PlaybackRequest, startAt: Double?, manual: Boolean = false) {
         request = newRequest
-        embedUrl = request.embedUrl()
-        PlayerLog.i("load url=${embedUrl.take(140)}")
+        resolveJob?.cancel()
+        hiAnimePlayer.clear()
+        intro = null
         bridge.prepareForLoad()
         video = null
         optimisticPosition = null
@@ -178,7 +189,15 @@ class PlayerActivity : ComponentActivity() {
         countdownDismissed = false
         controls.setTitle(request.title, request.episodeLabel)
         controls.setProgress(0.0, 0.0)
-        webView.loadUrl(embedUrl)
+        if (PlayerSources.byId(request.sourceId).async) {
+            embedUrl = ""
+            webView.loadUrl("about:blank")
+            resolveHiAnime(request, manual)
+        } else {
+            embedUrl = request.embedUrl()
+            PlayerLog.i("load url=${embedUrl.take(140)}")
+            webView.loadUrl(embedUrl)
+        }
 
         handler.removeCallbacks(dismissGateRunnable)
         handler.post(dismissGateRunnable)
@@ -187,6 +206,75 @@ class PlayerActivity : ComponentActivity() {
         nextEpisode = null
         loadNextEpisode()
     }
+
+    // region HiAnime
+
+    private fun failoverKey(target: PlaybackRequest) = "${target.progressKey}_${target.animeAudio}"
+
+    private fun resolveHiAnime(target: PlaybackRequest, manual: Boolean) {
+        val key = failoverKey(target)
+        resolveJob = lifecycleScope.launch {
+            if (!manual) {
+                val remembered = settings.getFailoverSource(key)
+                if (remembered != null && remembered != target.sourceId && request === target) {
+                    failOver(target, remembered, "Not on HiAnime")
+                    return@launch
+                }
+            }
+            controls.showHint("HiAnime · searching…", 20_000)
+            val stream = try {
+                withContext(Dispatchers.IO) {
+                    HiAnime.resolve(
+                        title = target.title,
+                        isMovie = !target.isEpisode,
+                        seasonNumber = target.season ?: 1,
+                        episodeNumber = target.episode ?: 1,
+                        mode = target.animeAudio,
+                    ) { stage ->
+                        val label = when (stage) {
+                            HiAnime.Stage.Search -> "HiAnime · searching…"
+                            HiAnime.Stage.Episodes -> "HiAnime · loading episodes…"
+                            HiAnime.Stage.Stream -> "HiAnime · getting the stream…"
+                        }
+                        handler.post { if (request === target) controls.showHint(label, 20_000) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request !== target) return@launch
+                PlayerLog.w("hianime failed: ${e.message}")
+                val next = PlayerSources.nextNonAsync(target.sourceId)
+                if (next == null) {
+                    controls.showHint("HiAnime: ${e.message}", 6_000)
+                    return@launch
+                }
+                settings.setFailoverSource(key, next)
+                failOver(target, next, "Not found on HiAnime")
+                return@launch
+            }
+            if (request !== target) return@launch
+            settings.clearFailoverSource(key)
+            PlayerLog.i("hianime matched=${stream.matchedTitle} ep=${stream.episodeNumber} mal=${stream.malId}")
+            hiAnimePlayer.set(stream)
+            embedUrl = hiAnimePlayer.pageUrl()
+            webView.loadUrl(embedUrl)
+            controls.showHint("HiAnime · ${stream.matchedTitle}", 3_000)
+            stream.malId?.let { mal ->
+                val found = AniSkip.intro(mal, stream.episodeNumber)
+                if (request === target) intro = found
+            }
+        }
+    }
+
+    private fun failOver(target: PlaybackRequest, sourceId: String, reason: String) {
+        val next = target.withSource(sourceId)
+        PlayerLog.i("failover ${target.sourceId} -> ${next.sourceId}")
+        load(next, startAt = resumeTarget)
+        controls.showHint("$reason · playing on ${PlayerSources.byId(next.sourceId).label}", 5_000)
+    }
+
+    // endregion
 
     // region Video state
 
@@ -277,7 +365,15 @@ class PlayerActivity : ComponentActivity() {
         jumpTo(displayedPosition() + step, if (direction > 0) "$step s »" else "« ${-step} s")
     }
 
-    private fun skipIntro() = jumpTo(displayedPosition() + 85, "+85 s »")
+    private fun skipIntro() {
+        val position = displayedPosition()
+        val op = intro
+        if (op != null && position >= op.start - 10 && position < op.end - 1) {
+            jumpTo(op.end, "Intro skipped »")
+        } else {
+            jumpTo(position + 85, "+85 s »")
+        }
+    }
 
     private fun startOver() = jumpTo(0.0, "⏮")
 
@@ -454,7 +550,7 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch { settings.setPlayerSource(next.sourceId) }
         controls.showHint("Switching to ${PlayerSources.byId(next.sourceId).label}…")
         PlayerLog.i("switch-source ${request.sourceId} -> ${next.sourceId} at=$keepAt")
-        load(next, startAt = keepAt)
+        load(next, startAt = keepAt, manual = true)
     }
 
     // endregion
@@ -796,6 +892,7 @@ class PlayerActivity : ComponentActivity() {
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): android.webkit.WebResourceResponse? {
+                    if (request != null) hiAnimePlayer.intercept(request)?.let { return it }
                     val url = request?.url?.toString().orEmpty()
                     if (url.isNotBlank() && WebPlayerHardening.isBlocked(url)) {
                         PlayerLog.i("ad-blocked ${hostOf(url)}")
