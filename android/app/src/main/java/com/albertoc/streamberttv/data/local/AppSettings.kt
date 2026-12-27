@@ -117,6 +117,12 @@ class AppSettings(private val context: Context) {
         context.dataStore.edit { it[Keys.History] = json.encodeToString(current.take(100)) }
     }
 
+    suspend fun removeHistory(entry: HistoryEntry) {
+        val current = history.first().toMutableList()
+        current.removeAll { it.id == entry.id && it.mediaType == entry.mediaType && it.season == entry.season && it.episode == entry.episode }
+        context.dataStore.edit { it[Keys.History] = json.encodeToString(current) }
+    }
+
     suspend fun setProgress(key: String, percent: Int) {
         val map = progressMap()
         map[key] = percent.coerceIn(0, 100)

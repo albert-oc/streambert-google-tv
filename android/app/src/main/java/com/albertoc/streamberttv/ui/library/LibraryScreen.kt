@@ -3,6 +3,7 @@ package com.albertoc.streamberttv.ui.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -19,12 +22,15 @@ import androidx.tv.material3.Text
 import com.albertoc.streamberttv.StreambertApp
 import com.albertoc.streamberttv.ui.components.PosterCard
 import com.albertoc.streamberttv.ui.theme.Muted
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun LibraryScreen(onOpen: (String, Int) -> Unit) {
-    val library by StreambertApp.instance.settings.library.collectAsState(initial = emptyList())
-    val history by StreambertApp.instance.settings.history.collectAsState(initial = emptyList())
+    val settings = StreambertApp.instance.settings
+    val library by settings.library.collectAsState(initial = emptyList())
+    val history by settings.history.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
         modifier = Modifier
@@ -42,11 +48,23 @@ fun LibraryScreen(onOpen: (String, Int) -> Unit) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    "Continue Watching",
-                    style = MaterialTheme.typography.headlineMedium,
+                Row(
                     modifier = Modifier.padding(horizontal = 28.dp),
-                )
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        "Continue Watching",
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    if (history.isNotEmpty()) {
+                        Text(
+                            "Hold OK on a title to remove it",
+                            color = Muted,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
                 if (history.isEmpty()) {
                     Text(
                         "Nothing watched yet",
@@ -73,6 +91,7 @@ fun LibraryScreen(onOpen: (String, Int) -> Unit) {
                                 subtitle = subtitle,
                                 showTitle = true,
                                 onClick = { onOpen(item.mediaType, item.id) },
+                                onLongClick = { scope.launch { settings.removeHistory(item) } },
                             )
                         }
                     }

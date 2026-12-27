@@ -45,12 +45,14 @@ fun PosterCard(
     width: Dp = 136.dp,
     showTitle: Boolean = false,
     onFocused: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(4.dp)
     val context = LocalContext.current
     Column(modifier = modifier.width(width)) {
         Surface(
             onClick = onClick,
+            onLongClick = onLongClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(width * 1.5f)
