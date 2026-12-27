@@ -13,8 +13,8 @@ android {
         applicationId = "com.albertoc.streamberttv"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.3.0-mvp"
+        versionCode = 8
+        versionName = "0.4.0-mvp"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -60,6 +60,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.4")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.webkit:webkit:1.12.1")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -72,6 +73,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.zxing:core:3.5.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -131,6 +131,13 @@ data class HistoryEntry(
     val episodeName: String? = null,
 )
 
+@Serializable
+data class SavedPosition(
+    val positionSec: Double,
+    val durationSec: Double,
+    val updatedAt: Long,
+)
+
 data class ProgressKey(
     val mediaType: String,
     val id: Int,

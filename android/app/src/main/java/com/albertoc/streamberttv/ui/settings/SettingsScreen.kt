@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,13 +13,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -51,6 +55,19 @@ fun SettingsScreen() {
     val playerDebug by settings.playerDebug.collectAsState(initial = false)
     var draftKey by remember(apiKey) { mutableStateOf(apiKey) }
     var message by remember { mutableStateOf<String?>(null) }
+    var phoneUrl by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+
+    DisposableEffect(Unit) {
+        val server = TokenServer { token ->
+            scope.launch {
+                settings.setApiKey(token)
+                message = "Token received from your phone and saved"
+            }
+        }
+        phoneUrl = server.start(context)
+        onDispose { server.stop() }
+    }
 
     Column(
         modifier = Modifier
@@ -61,6 +78,7 @@ fun SettingsScreen() {
     ) {
         Text("Settings", style = MaterialTheme.typography.displayMedium)
         Text("TMDB Read Access Token", style = MaterialTheme.typography.labelMedium, color = Muted)
+        TokenHelp(phoneUrl)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             colors = SurfaceDefaults.colors(containerColor = AppSurface),
@@ -89,6 +107,7 @@ fun SettingsScreen() {
                 message = "API token saved"
             }
         }
+        message?.let { Text(it, color = Accent, style = MaterialTheme.typography.bodyMedium) }
 
         SettingGroup("Metadata language") {
             listOf("en-US", "es-ES", "es-MX").forEach { value ->
@@ -138,13 +157,52 @@ fun SettingsScreen() {
             }
         }
 
-        message?.let { Text(it, color = Accent, style = MaterialTheme.typography.bodyMedium) }
         Text(
             "Fork of Streambert (GPL-3.0). Upstream: truelockmc/streambert.",
             color = Muted,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 12.dp, bottom = 32.dp),
         )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TokenHelp(phoneUrl: String?) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        colors = SurfaceDefaults.colors(containerColor = AppSurface),
+        shape = RoundedCornerShape(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (phoneUrl != null) QrCode(phoneUrl, size = 150.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                Text("Skip typing with the remote. Use your phone instead:", style = MaterialTheme.typography.titleMedium)
+                if (phoneUrl != null) {
+                    Text(
+                        "1. Scan the code with your phone's camera (phone on the same Wi-Fi as the TV), " +
+                            "paste the token on the page that opens and tap Save to TV. It's saved here right away.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text("Or open this address on the phone: $phoneUrl", style = MaterialTheme.typography.bodySmall, color = Muted)
+                } else {
+                    Text(
+                        "1. Phone page unavailable: the TV has no network address right now.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Muted,
+                    )
+                }
+                Text(
+                    "2. Or use the Google TV app on your phone: open its remote, select the token field below, " +
+                        "then tap the keyboard button in the app to type or paste the token, and press Save token.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
     }
 }
 

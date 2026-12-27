@@ -1,6 +1,5 @@
 package com.albertoc.streamberttv.ui.detail
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +53,7 @@ import com.albertoc.streamberttv.data.tmdb.TmdbRepository
 import com.albertoc.streamberttv.ui.components.DropdownOption
 import com.albertoc.streamberttv.ui.components.PosterCard
 import com.albertoc.streamberttv.ui.components.TvDropdown
-import com.albertoc.streamberttv.ui.player.PlayerActivity
+import com.albertoc.streamberttv.ui.player.PlaybackRequest
 import com.albertoc.streamberttv.ui.theme.Accent
 import com.albertoc.streamberttv.ui.theme.AccentSoft
 import com.albertoc.streamberttv.ui.theme.HeroScrim
@@ -159,16 +158,20 @@ fun DetailScreen(
                     preferAnime = PlayerSources.byId(playSource).supportsAnime
                 }
             }
-            val url = PlayerSources.buildUrl(
-                sourceId = playSource,
+            val request = PlaybackRequest(
                 mediaType = mediaType,
                 tmdbId = id,
+                title = title,
+                posterPath = poster,
                 season = episode?.seasonNumber ?: if (mediaType == "tv") season else null,
                 episode = episode?.episodeNumber,
-                subtitleLang = subLang.takeIf { it != "off" },
+                episodeName = episode?.name,
+                sourceId = playSource,
+                subtitleLang = subLang,
                 anilistId = anilistId,
+                preferAnime = preferAnime,
                 animeAudio = audio,
-                preferAnimeRoute = preferAnime,
+                debug = debug,
             )
             settings.addHistory(
                 HistoryEntry(
@@ -177,20 +180,12 @@ fun DetailScreen(
                     title = title,
                     posterPath = poster,
                     watchedAt = System.currentTimeMillis(),
-                    season = episode?.seasonNumber ?: if (mediaType == "tv") season else null,
-                    episode = episode?.episodeNumber,
+                    season = request.season,
+                    episode = request.episode,
                     episodeName = episode?.name,
                 ),
             )
-            context.startActivity(
-                Intent(context, PlayerActivity::class.java).apply {
-                    putExtra(PlayerActivity.EXTRA_URL, url)
-                    putExtra(PlayerActivity.EXTRA_TITLE, title)
-                    putExtra(PlayerActivity.EXTRA_SOURCE, playSource)
-                    putExtra(PlayerActivity.EXTRA_SUBTITLE_LANG, subLang)
-                    putExtra(PlayerActivity.EXTRA_PLAYER_DEBUG, debug)
-                },
-            )
+            context.startActivity(request.intent(context))
         }
     }
 
