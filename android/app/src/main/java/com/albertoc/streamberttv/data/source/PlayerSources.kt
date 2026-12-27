@@ -5,10 +5,6 @@ data class PlayerSource(
     val label: String,
     val note: String? = null,
     val supportsAnime: Boolean = false,
-    /** Native HLS resolver (HiAnime) instead of an embed page. */
-    val nativeHls: Boolean = false,
-    /** Desktop needs Electron intercept; on TV prefer hardened WebView over sniff. */
-    val preferWebPlayer: Boolean = false,
     val movieUrl: (Int) -> String,
     val tvUrl: (Int, Int, Int) -> String,
     val animeUrl: ((Int, Int, String) -> String)? = null,
@@ -22,7 +18,6 @@ object PlayerSources {
             id = "vidsrc",
             label = "VidSrc",
             note = "Best as Web player",
-            preferWebPlayer = true,
             langParam = "ds_lang",
             params = mapOf("autoplay" to "1"),
             movieUrl = { id -> "https://vsembed.su/embed/movie/$id" },
@@ -79,18 +74,8 @@ object PlayerSources {
             id = "frembed",
             label = "Frembed",
             note = "FR",
-            preferWebPlayer = true,
             movieUrl = { id -> "https://frembed.uno/embed/movie/$id" },
             tvUrl = { id, s, e -> "https://frembed.uno/embed/serie/$id?sa=$s&epi=$e" },
-        ),
-        PlayerSource(
-            id = "hianime",
-            label = "HiAnime",
-            note = "Anime HLS",
-            supportsAnime = true,
-            nativeHls = true,
-            movieUrl = { _ -> "https://hianime.at" },
-            tvUrl = { _, _, _ -> "https://hianime.at" },
         ),
     )
 

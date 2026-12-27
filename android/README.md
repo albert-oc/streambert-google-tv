@@ -11,7 +11,7 @@ GPL-3.0. Based on upstream Streambert by truelockmc.
 - Search
 - Detail + seasons/episodes
 - Library (My list) + continue watching history
-- Settings: TMDB token, language (EN/ES), source, subtitle lang, anime sub/dub, quality preference
+- Settings: TMDB token, language (EN/ES), source, subtitle lang, anime sub/dub
 - Playback via fullscreen WebView embeds (same providers as desktop: VidSrc, Vidfast, Vidlove, Aether, Vidrift, Vidnest, Frembed)
 - Anime detection → AniList id when possible → Vidnest anime route
 
@@ -38,4 +38,4 @@ On first launch, open **Settings** and paste your TMDB Read Access Token (JWT).
 ## Notes
 
 - Desktop Streambert plays most sources inside Electron webviews; this MVP mirrors that with Android WebView so movies/TV stream on-device quickly.
-- Native ExoPlayer + HiAnime HLS resolver is planned next for a more TV-native player/quality picker.
+- The web player is the only playback engine; remote controls drive the embed page directly.

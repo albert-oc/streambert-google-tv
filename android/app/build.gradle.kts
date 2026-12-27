@@ -13,8 +13,8 @@ android {
         applicationId = "com.albertoc.streamberttv"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.2.2-mvp"
+        versionCode = 7
+        versionName = "0.3.0-mvp"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -67,11 +67,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.tv:tv-foundation:1.0.0-alpha11")
     implementation("androidx.tv:tv-material:1.0.0")
-
-    implementation("androidx.media3:media3-exoplayer:1.5.0")
-    implementation("androidx.media3:media3-exoplayer-hls:1.5.0")
-    implementation("androidx.media3:media3-ui:1.5.0")
-    implementation("androidx.media3:media3-session:1.5.0")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

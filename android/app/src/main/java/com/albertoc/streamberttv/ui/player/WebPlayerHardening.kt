@@ -521,22 +521,6 @@ object WebPlayerHardening {
         """.trimIndent()
     }
 
-    fun muteAndPauseScript(): String = """
-        (function(){
-          document.querySelectorAll('video,audio').forEach(function(v){
-            try { v.muted = true; v.volume = 0; v.pause(); } catch(e) {}
-          });
-        })();
-    """.trimIndent()
-
-    fun killMediaScript(): String = """
-        (function(){
-          document.querySelectorAll('video,audio').forEach(function(v){
-            try { v.pause(); v.muted = true; v.removeAttribute('src'); v.load(); } catch(e) {}
-          });
-        })();
-    """.trimIndent()
-
     /**
      * Soft player styling: hide common ads, keep the page usable.
      * Avoids `visibility:hidden` on the whole body (that caused black screens
