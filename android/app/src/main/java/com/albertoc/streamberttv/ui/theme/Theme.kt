@@ -1,6 +1,7 @@
 package com.albertoc.streamberttv.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -9,6 +10,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
@@ -132,6 +134,8 @@ fun StreambertTheme(content: @Composable () -> Unit) {
             border = SurfaceBright,
         ),
         typography = StreambertTypography,
-        content = content,
-    )
+    ) {
+        // tv-material defaults LocalContentColor to black; only Surface overrides it, and screens draw on raw Bg.
+        CompositionLocalProvider(LocalContentColor provides OnBg, content = content)
+    }
 }
