@@ -13,6 +13,7 @@ GPL-3.0. Based on upstream Streambert by truelockmc.
 - Library (My list) + continue watching history
 - Settings: TMDB token, language (EN/ES), source, subtitle lang, anime sub/dub
 - Playback via fullscreen WebView embeds (same providers as desktop: VidSrc, Vidfast, Vidlove, Aether, Vidrift, Vidnest, Frembed)
+- HiAnime (anime, sub/dub), resolved like desktop: the app scrapes the stream, then plays it with hls.js through an in-app proxy that sends the embed site's Referer. It is the default source for anime; when HiAnime lacks an episode the player switches to the next source and remembers that per episode. Skip intro uses AniSkip timings when available.
 - Anime detection → AniList id when possible → Vidnest anime route
 
 ## Build

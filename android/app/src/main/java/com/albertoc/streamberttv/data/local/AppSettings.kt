@@ -29,6 +29,7 @@ class AppSettings(private val context: Context) {
         val Library = stringPreferencesKey("library")
         val History = stringPreferencesKey("history")
         val Positions = stringPreferencesKey("positions")
+        val SourceFailover = stringPreferencesKey("sourceFailoverCache")
     }
 
     val apiKey: Flow<String> = context.dataStore.data.map { it[Keys.ApiKey].orEmpty() }
@@ -117,6 +118,28 @@ class AppSettings(private val context: Context) {
         val map = positionMap()
         if (map.remove(key) == null) return
         context.dataStore.edit { it[Keys.Positions] = json.encodeToString(map.toMap()) }
+    }
+
+    /** Source that worked when HiAnime lacked this episode, keyed by episode and sub/dub. */
+    suspend fun getFailoverSource(key: String): String? = failoverMap()[key]
+
+    suspend fun setFailoverSource(key: String, sourceId: String) {
+        val map = failoverMap()
+        map.remove(key)
+        map[key] = sourceId
+        val kept = map.entries.toList().takeLast(200).associate { it.key to it.value }
+        context.dataStore.edit { it[Keys.SourceFailover] = json.encodeToString(kept) }
+    }
+
+    suspend fun clearFailoverSource(key: String) {
+        val map = failoverMap()
+        if (map.remove(key) == null) return
+        context.dataStore.edit { it[Keys.SourceFailover] = json.encodeToString(map.toMap()) }
+    }
+
+    private suspend fun failoverMap(): LinkedHashMap<String, String> {
+        val raw = context.dataStore.data.first()[Keys.SourceFailover] ?: return LinkedHashMap()
+        return runCatching { LinkedHashMap(json.decodeFromString<Map<String, String>>(raw)) }.getOrElse { LinkedHashMap() }
     }
 
     private suspend fun positionMap(): MutableMap<String, SavedPosition> {

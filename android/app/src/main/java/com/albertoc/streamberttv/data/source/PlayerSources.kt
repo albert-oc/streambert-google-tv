@@ -5,6 +5,10 @@ data class PlayerSource(
     val label: String,
     val note: String? = null,
     val supportsAnime: Boolean = false,
+    /** Anime-only source (desktop's `tag: "ANIME"`). */
+    val animeOnly: Boolean = false,
+    /** The stream URL is resolved by the app instead of loading an embed page (desktop's `async`). */
+    val async: Boolean = false,
     val movieUrl: (Int) -> String,
     val tvUrl: (Int, Int, Int) -> String,
     val animeUrl: ((Int, Int, String) -> String)? = null,
@@ -77,9 +81,40 @@ object PlayerSources {
             movieUrl = { id -> "https://frembed.uno/embed/movie/$id" },
             tvUrl = { id, s, e -> "https://frembed.uno/embed/serie/$id?sa=$s&epi=$e" },
         ),
+        PlayerSource(
+            id = HiAnime.SOURCE_ID,
+            label = "HiAnime",
+            note = "Anime, sub/dub",
+            animeOnly = true,
+            async = true,
+            movieUrl = { "https://hianime.at" },
+            tvUrl = { _, _, _ -> "https://hianime.at" },
+        ),
     )
 
-    fun byId(id: String): PlayerSource = all.find { it.id == id } ?: all.first { it.id == "viddrift" }
+    const val NON_ANIME_DEFAULT = "viddrift"
+    const val ANIME_DEFAULT = HiAnime.SOURCE_ID
+
+    fun byId(id: String): PlayerSource = all.find { it.id == id } ?: all.first { it.id == NON_ANIME_DEFAULT }
+
+    fun isAnimeCapable(id: String?): Boolean = all.find { it.id == id }?.let { it.animeOnly || it.supportsAnime } ?: false
+
+    fun isAnimeOnly(id: String?): Boolean = all.find { it.id == id }?.animeOnly ?: false
+
+    /** Source to use for a title, following desktop's switch between anime and non-anime pages. */
+    fun forTitle(savedId: String, isAnime: Boolean): String = when {
+        isAnime -> if (isAnimeCapable(savedId)) savedId else ANIME_DEFAULT
+        isAnimeOnly(savedId) -> NON_ANIME_DEFAULT
+        else -> byId(savedId).id
+    }
+
+    /** Next non-async source after [currentId] in list order; the first one when [currentId] is async. */
+    fun nextNonAsync(currentId: String): String? {
+        val candidates = all.filter { !it.async }
+        if (candidates.isEmpty()) return null
+        val index = candidates.indexOfFirst { it.id == currentId }
+        return if (index < 0) candidates.first().id else candidates[(index + 1) % candidates.size].id
+    }
 
     fun buildUrl(
         sourceId: String,

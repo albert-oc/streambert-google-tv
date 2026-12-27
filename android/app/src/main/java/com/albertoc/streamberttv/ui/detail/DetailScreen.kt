@@ -107,6 +107,7 @@ fun DetailScreen(
                 tv = null
                 episodes = emptyList()
             }
+            sourceId = PlayerSources.forTitle(sourceId, movie?.isAnime == true || tv?.isAnime == true)
             related = tmdb.recommendations(mediaType, id)
         }.onFailure { error = it.message }
         loading = false
@@ -125,8 +126,9 @@ fun DetailScreen(
     val year = movie?.year ?: tv?.year
     val isAnime = movie?.isAnime == true || tv?.isAnime == true
 
-    val sourceOptions = remember {
+    val sourceOptions = remember(isAnime) {
         PlayerSources.all
+            .filter { isAnime || !it.animeOnly }
             .map { src ->
                 DropdownOption(
                     value = src.id,
@@ -143,21 +145,12 @@ fun DetailScreen(
 
     fun play(episode: Episode? = null) {
         scope.launch {
-            settings.setPlayerSource(sourceId)
             settings.setSubtitleLang(subLang)
             val audio = settings.getAnimeAudio()
             val debug = settings.getPlayerDebug()
-            var playSource = sourceId
-            var anilistId: Int? = null
-            var preferAnime = false
-            if (isAnime) {
-                anilistId = runCatching { AniListClient().findId(title) }.getOrNull()
-                if (anilistId != null) {
-                    // Only some providers have an AniList route; fall back to Vidnest for the rest.
-                    if (PlayerSources.byId(playSource).animeUrl == null) playSource = "vidnest"
-                    preferAnime = PlayerSources.byId(playSource).supportsAnime
-                }
-            }
+            val playSource = PlayerSources.forTitle(sourceId, isAnime)
+            val anilistId = if (isAnime) runCatching { AniListClient().findId(title) }.getOrNull() else null
+            val preferAnime = anilistId != null && PlayerSources.byId(playSource).animeUrl != null
             val request = PlaybackRequest(
                 mediaType = mediaType,
                 tmdbId = id,
@@ -171,6 +164,7 @@ fun DetailScreen(
                 anilistId = anilistId,
                 preferAnime = preferAnime,
                 animeAudio = audio,
+                isAnime = isAnime,
                 debug = debug,
             )
             settings.addHistory(
