@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.albertoc.streamberttv.data.model.HistoryEntry
 import com.albertoc.streamberttv.data.model.LibraryEntry
+import com.albertoc.streamberttv.data.model.SavedPosition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -27,7 +28,7 @@ class AppSettings(private val context: Context) {
         val PlayerDebug = booleanPreferencesKey("playerDebug")
         val Library = stringPreferencesKey("library")
         val History = stringPreferencesKey("history")
-        val Progress = stringPreferencesKey("progress")
+        val Positions = stringPreferencesKey("positions")
     }
 
     val apiKey: Flow<String> = context.dataStore.data.map { it[Keys.ApiKey].orEmpty() }
@@ -103,17 +104,24 @@ class AppSettings(private val context: Context) {
         context.dataStore.edit { it[Keys.History] = json.encodeToString(current) }
     }
 
-    suspend fun setProgress(key: String, percent: Int) {
-        val map = progressMap()
-        map[key] = percent.coerceIn(0, 100)
-        context.dataStore.edit { it[Keys.Progress] = json.encodeToString(map) }
+    suspend fun getPosition(key: String): SavedPosition? = positionMap()[key]
+
+    suspend fun setPosition(key: String, position: SavedPosition) {
+        val map = positionMap()
+        map[key] = position
+        val kept = map.entries.sortedByDescending { it.value.updatedAt }.take(200).associate { it.key to it.value }
+        context.dataStore.edit { it[Keys.Positions] = json.encodeToString(kept) }
     }
 
-    suspend fun getProgress(key: String): Int = progressMap()[key] ?: 0
+    suspend fun clearPosition(key: String) {
+        val map = positionMap()
+        if (map.remove(key) == null) return
+        context.dataStore.edit { it[Keys.Positions] = json.encodeToString(map.toMap()) }
+    }
 
-    private suspend fun progressMap(): MutableMap<String, Int> {
-        val raw = context.dataStore.data.first()[Keys.Progress] ?: return mutableMapOf()
-        return runCatching { json.decodeFromString<Map<String, Int>>(raw).toMutableMap() }
+    private suspend fun positionMap(): MutableMap<String, SavedPosition> {
+        val raw = context.dataStore.data.first()[Keys.Positions] ?: return mutableMapOf()
+        return runCatching { json.decodeFromString<Map<String, SavedPosition>>(raw).toMutableMap() }
             .getOrElse { mutableMapOf() }
     }
 }
