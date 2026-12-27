@@ -170,7 +170,7 @@ class PlayerActivity : ComponentActivity() {
         request = newRequest
         embedUrl = request.embedUrl()
         PlayerLog.i("load url=${embedUrl.take(140)}")
-        bridge.reset()
+        bridge.prepareForLoad()
         video = null
         optimisticPosition = null
         resumeTarget = startAt

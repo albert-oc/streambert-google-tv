@@ -157,15 +157,17 @@ class PlayerControlsView(context: Context) : FrameLayout(context) {
     fun showPanel(seekFocused: Boolean, buttons: List<String>, focusedButton: Int) {
         seekBar.focused = seekFocused
         renderButtons(buttons, focusedButton)
+        panel.animate().cancel()
         if (!panel.isVisible) {
             panel.alpha = 0f
             panel.isVisible = true
-            panel.animate().alpha(1f).setDuration(150)
         }
+        panel.animate().alpha(1f).setDuration(150)
     }
 
     fun hidePanel() {
         if (!panel.isVisible) return
+        panel.animate().cancel()
         panel.animate().alpha(0f).setDuration(200).withEndAction { panel.isVisible = false }
     }
 
@@ -253,10 +255,19 @@ class PlayerControlsView(context: Context) : FrameLayout(context) {
                 }
                 MenuEntry.Kind.Option -> {
                     val focused = i == menuIndex
-                    label(17f, if (focused) 0xFF000000.toInt() else textPrimary, bold = focused).apply {
-                        text = (if (entry.checked) "✓  " else "     ") + entry.label
+                    val color = if (focused) 0xFF000000.toInt() else textPrimary
+                    LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
                         setPadding(dp(12), dp(10), dp(12), dp(10))
                         background = if (focused) rounded(textPrimary, dp(10).toFloat()) else null
+                        addView(
+                            label(17f, color, bold = true).apply { text = if (entry.checked) "✓" else "" },
+                            LinearLayout.LayoutParams(dp(22), LayoutParams.WRAP_CONTENT),
+                        )
+                        addView(
+                            label(17f, color, bold = focused).apply { text = entry.label },
+                            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
+                        )
                     }
                 }
             }

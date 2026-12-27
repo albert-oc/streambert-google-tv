@@ -33,9 +33,24 @@ adb connect <tv-ip>:5555
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-On first launch, open **Settings** and paste your TMDB Read Access Token (JWT).
+On first launch, open **Settings** and enter your TMDB Read Access Token (JWT). Two easier options than typing with the remote:
+
+- Scan the QR code shown in Settings with a phone on the same Wi-Fi, paste the token on that page and send it.
+- Use the Google TV app on your phone as a keyboard and paste the token into the field.
+
+## Player controls
+
+| Remote | Action |
+| --- | --- |
+| OK | Play / pause (plays the next episode now during the countdown) |
+| Left / Right | Seek 10 s; holding speeds up to 20 s and 30 s steps |
+| Up | Controls: subtitles & audio, skip intro, start over, next episode, source, cursor |
+| Down | Subtitles & audio menu |
+| Back | Close menus; cancel the next-episode countdown; press twice to exit |
+
+Playback starts automatically, resumes where you left off, and the next episode starts after a 10 s countdown. The cursor button gives a pointer for the provider's own buttons.
 
 ## Notes
 
 - Desktop Streambert plays most sources inside Electron webviews; this MVP mirrors that with Android WebView so movies/TV stream on-device quickly.
-- The web player is the only playback engine; remote controls drive the embed page directly.
+- The web player is the only playback engine. The app draws its own controls and drives the video inside the embed page; subtitle and audio lists depend on what each provider exposes.

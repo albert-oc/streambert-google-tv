@@ -3,6 +3,7 @@ package com.albertoc.streamberttv.ui.player
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -34,6 +35,8 @@ class VideoBridge(
     private class Frame(val proxy: JavaScriptReplyProxy, var state: VideoState, var area: Double, var lastSeen: Long)
 
     private val frames = HashMap<String, Frame>()
+    private var generation = 0
+    private var script: ScriptHandler? = null
 
     val supported: Boolean =
         WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
@@ -41,7 +44,6 @@ class VideoBridge(
 
     val hasVideo: Boolean get() = activeFrame() != null
 
-    /** Must run before the first `loadUrl`. */
     fun install() {
         if (!supported) {
             PlayerLog.w("bridge-unsupported")
@@ -50,10 +52,19 @@ class VideoBridge(
         WebViewCompat.addWebMessageListener(webView, OBJECT_NAME, setOf("*")) { _, message, _, _, proxy ->
             handle(message.data ?: return@addWebMessageListener, proxy)
         }
-        WebViewCompat.addDocumentStartJavaScript(webView, SCRIPT, setOf("*"))
     }
 
-    fun reset() = frames.clear()
+    /**
+     * Call before every `loadUrl`. The old page keeps reporting until it unloads, so each load gets a new
+     * generation and reports from earlier ones are dropped.
+     */
+    fun prepareForLoad() {
+        frames.clear()
+        if (!supported) return
+        generation++
+        script?.remove()
+        script = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript(generation), setOf("*"))
+    }
 
     fun togglePlay() = send(JSONObject().put("cmd", "toggle"))
     fun play() = send(JSONObject().put("cmd", "play"))
@@ -80,6 +91,7 @@ class VideoBridge(
 
     private fun handle(raw: String, proxy: JavaScriptReplyProxy) {
         val msg = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        if (msg.optInt("gen", -1) != generation) return
         val frameId = msg.optString("frame").ifBlank { return }
         when (msg.optString("type")) {
             "state" -> {
@@ -115,18 +127,19 @@ class VideoBridge(
         const val OBJECT_NAME = "StreambertBridge"
         const val STALE_MS = 3_500L
 
-        val SCRIPT = """
+        fun bridgeScript(generation: Int) = """
             (function(){
               if (window.__sbBridge) return;
               window.__sbBridge = true;
               var B = window.$OBJECT_NAME;
               if (!B) return;
+              var gen = $generation;
               var frameId = Math.random().toString(36).slice(2, 10);
               var userPaused = false;
               var autoplayUntil = Date.now() + 30000;
               var lastClick = 0;
 
-              function post(o){ try { o.frame = frameId; B.postMessage(JSON.stringify(o)); } catch(e){} }
+              function post(o){ try { o.frame = frameId; o.gen = gen; B.postMessage(JSON.stringify(o)); } catch(e){} }
               function area(v){ var r = v.getBoundingClientRect(); return Math.max(0, r.width) * Math.max(0, r.height); }
               function pick(){
                 var best = null, score = -1;
