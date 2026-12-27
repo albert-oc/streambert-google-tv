@@ -19,6 +19,7 @@ data class PlaybackRequest(
     val anilistId: Int?,
     val preferAnime: Boolean,
     val animeAudio: String,
+    val isAnime: Boolean,
     val debug: Boolean,
 ) {
     val isEpisode: Boolean get() = mediaType == "tv" && season != null && episode != null
@@ -61,6 +62,7 @@ data class PlaybackRequest(
         anilistId?.let { putExtra(EXTRA_ANILIST_ID, it) }
         putExtra(EXTRA_PREFER_ANIME, preferAnime)
         putExtra(EXTRA_ANIME_AUDIO, animeAudio)
+        putExtra(EXTRA_IS_ANIME, isAnime)
         putExtra(EXTRA_PLAYER_DEBUG, debug)
     }
 
@@ -77,6 +79,7 @@ data class PlaybackRequest(
         private const val EXTRA_ANILIST_ID = "anilistId"
         private const val EXTRA_PREFER_ANIME = "preferAnime"
         private const val EXTRA_ANIME_AUDIO = "animeAudio"
+        private const val EXTRA_IS_ANIME = "isAnime"
         private const val EXTRA_PLAYER_DEBUG = "playerDebug"
 
         fun fromIntent(intent: Intent): PlaybackRequest? {
@@ -94,6 +97,7 @@ data class PlaybackRequest(
                 anilistId = intent.getIntExtra(EXTRA_ANILIST_ID, -1).takeIf { it > 0 },
                 preferAnime = intent.getBooleanExtra(EXTRA_PREFER_ANIME, false),
                 animeAudio = intent.getStringExtra(EXTRA_ANIME_AUDIO) ?: "sub",
+                isAnime = intent.getBooleanExtra(EXTRA_IS_ANIME, false),
                 debug = intent.getBooleanExtra(EXTRA_PLAYER_DEBUG, false),
             )
         }

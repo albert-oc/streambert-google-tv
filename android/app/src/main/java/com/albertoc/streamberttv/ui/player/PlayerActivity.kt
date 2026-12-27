@@ -528,7 +528,7 @@ class PlayerActivity : ComponentActivity() {
         mode = Mode.Menu
         menuShowsTracks = false
         controls.hidePanel()
-        val entries = PlayerSources.all.map { src ->
+        val entries = PlayerSources.all.filter { request.isAnime || !it.animeOnly }.map { src ->
             val label = src.label + (src.note?.let { " · $it" } ?: "")
             MenuEntry(label, checked = src.id == request.sourceId) { switchSource(src.id) }
         }

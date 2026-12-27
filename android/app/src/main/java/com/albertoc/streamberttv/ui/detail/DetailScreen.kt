@@ -126,8 +126,9 @@ fun DetailScreen(
     val year = movie?.year ?: tv?.year
     val isAnime = movie?.isAnime == true || tv?.isAnime == true
 
-    val sourceOptions = remember {
+    val sourceOptions = remember(isAnime) {
         PlayerSources.all
+            .filter { isAnime || !it.animeOnly }
             .map { src ->
                 DropdownOption(
                     value = src.id,
@@ -163,6 +164,7 @@ fun DetailScreen(
                 anilistId = anilistId,
                 preferAnime = preferAnime,
                 animeAudio = audio,
+                isAnime = isAnime,
                 debug = debug,
             )
             settings.addHistory(
