@@ -48,8 +48,6 @@ fun SettingsScreen() {
     val source by settings.playerSource.collectAsState(initial = "viddrift")
     val subLang by settings.subtitleLang.collectAsState(initial = "en")
     val animeAudio by settings.animeAudio.collectAsState(initial = "sub")
-    val quality by settings.preferredQuality.collectAsState(initial = "auto")
-    val playerMode by settings.playerMode.collectAsState(initial = "web")
     val playerDebug by settings.playerDebug.collectAsState(initial = false)
     var draftKey by remember(apiKey) { mutableStateOf(apiKey) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -127,29 +125,6 @@ fun SettingsScreen() {
             listOf("sub", "dub").forEach { value ->
                 SettingChip(if (animeAudio == value) "$value ✓" else value, selected = animeAudio == value) {
                     scope.launch { settings.setAnimeAudio(value) }
-                }
-            }
-        }
-
-        SettingGroup("Preferred quality") {
-            listOf("auto", "1080", "720", "480").forEach { value ->
-                SettingChip(if (quality == value) "$value ✓" else value, selected = quality == value) {
-                    scope.launch { settings.setPreferredQuality(value) }
-                }
-            }
-        }
-
-        SettingGroup("Player engine") {
-            listOf(
-                "web" to "Web player",
-                "auto" to "Auto",
-                "exo" to "Native ExoPlayer",
-            ).forEach { (value, label) ->
-                SettingChip(
-                    if (playerMode == value) "$label ✓" else label,
-                    selected = playerMode == value,
-                ) {
-                    scope.launch { settings.setPlayerMode(value) }
                 }
             }
         }

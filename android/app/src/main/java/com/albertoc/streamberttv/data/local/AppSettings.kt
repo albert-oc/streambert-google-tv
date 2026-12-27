@@ -24,8 +24,6 @@ class AppSettings(private val context: Context) {
         val PlayerSource = stringPreferencesKey("playerSource")
         val SubtitleLang = stringPreferencesKey("subtitleLang")
         val AnimeAudio = stringPreferencesKey("animeAudio") // sub | dub
-        val PreferredQuality = stringPreferencesKey("preferredQuality") // auto|1080|720|480
-        val PlayerMode = stringPreferencesKey("playerMode") // auto|exo|web
         val PlayerDebug = booleanPreferencesKey("playerDebug")
         val Library = stringPreferencesKey("library")
         val History = stringPreferencesKey("history")
@@ -37,14 +35,6 @@ class AppSettings(private val context: Context) {
     val playerSource: Flow<String> = context.dataStore.data.map { it[Keys.PlayerSource] ?: "viddrift" }
     val subtitleLang: Flow<String> = context.dataStore.data.map { it[Keys.SubtitleLang] ?: "en" }
     val animeAudio: Flow<String> = context.dataStore.data.map { it[Keys.AnimeAudio] ?: "sub" }
-    val preferredQuality: Flow<String> = context.dataStore.data.map { it[Keys.PreferredQuality] ?: "auto" }
-    /**
-     * Default matches desktop Streambert: provider embed in a browser view.
-     * - web: embed WebView (recommended)
-     * - auto: same as web for embeds; HiAnime may use native HLS
-     * - exo: native ExoPlayer only (experimental on TV)
-     */
-    val playerMode: Flow<String> = context.dataStore.data.map { it[Keys.PlayerMode] ?: "web" }
     val playerDebug: Flow<Boolean> = context.dataStore.data.map { it[Keys.PlayerDebug] ?: false }
 
     val library: Flow<List<LibraryEntry>> = context.dataStore.data.map { prefs ->
@@ -62,8 +52,6 @@ class AppSettings(private val context: Context) {
     suspend fun getPlayerSource(): String = playerSource.first()
     suspend fun getSubtitleLang(): String = subtitleLang.first()
     suspend fun getAnimeAudio(): String = animeAudio.first()
-    suspend fun getPreferredQuality(): String = preferredQuality.first()
-    suspend fun getPlayerMode(): String = playerMode.first()
     suspend fun getPlayerDebug(): Boolean = playerDebug.first()
 
     suspend fun setApiKey(value: String) {
@@ -84,14 +72,6 @@ class AppSettings(private val context: Context) {
 
     suspend fun setAnimeAudio(value: String) {
         context.dataStore.edit { it[Keys.AnimeAudio] = value }
-    }
-
-    suspend fun setPreferredQuality(value: String) {
-        context.dataStore.edit { it[Keys.PreferredQuality] = value }
-    }
-
-    suspend fun setPlayerMode(value: String) {
-        context.dataStore.edit { it[Keys.PlayerMode] = value }
     }
 
     suspend fun setPlayerDebug(value: Boolean) {

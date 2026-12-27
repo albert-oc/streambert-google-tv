@@ -55,9 +55,6 @@ import com.albertoc.streamberttv.ui.components.DropdownOption
 import com.albertoc.streamberttv.ui.components.PosterCard
 import com.albertoc.streamberttv.ui.components.TvDropdown
 import com.albertoc.streamberttv.ui.player.PlayerActivity
-import com.albertoc.streamberttv.ui.player.PlayerActivity.Companion.MODE_AUTO
-import com.albertoc.streamberttv.ui.player.PlayerActivity.Companion.MODE_EXO
-import com.albertoc.streamberttv.ui.player.PlayerActivity.Companion.MODE_WEB
 import com.albertoc.streamberttv.ui.theme.Accent
 import com.albertoc.streamberttv.ui.theme.AccentSoft
 import com.albertoc.streamberttv.ui.theme.HeroScrim
@@ -90,17 +87,13 @@ fun DetailScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var sourceId by remember { mutableStateOf("viddrift") }
-    var quality by remember { mutableStateOf("auto") }
     var subLang by remember { mutableStateOf("en") }
-    var playerMode by remember { mutableStateOf(MODE_WEB) }
 
     LaunchedEffect(mediaType, id) {
         loading = true
         error = null
-        sourceId = settings.getPlayerSource()
-        quality = settings.getPreferredQuality()
+        sourceId = PlayerSources.byId(settings.getPlayerSource()).id
         subLang = settings.getSubtitleLang()
-        playerMode = settings.getPlayerMode()
         inLibrary = settings.isInLibrary(id, mediaType)
         runCatching {
             if (mediaType == "tv") {
@@ -133,9 +126,8 @@ fun DetailScreen(
     val year = movie?.year ?: tv?.year
     val isAnime = movie?.isAnime == true || tv?.isAnime == true
 
-    val sourceOptions = remember(isAnime) {
+    val sourceOptions = remember {
         PlayerSources.all
-            .filter { isAnime || !it.nativeHls }
             .map { src ->
                 DropdownOption(
                     value = src.id,
@@ -146,31 +138,14 @@ fun DetailScreen(
                 )
             }
     }
-    val qualityOptions = remember {
-        listOf(
-            DropdownOption("auto", "Auto"),
-            DropdownOption("1080", "1080p"),
-            DropdownOption("720", "720p"),
-            DropdownOption("480", "480p"),
-        )
-    }
     val languageOptions = remember {
         SubtitleLanguages.defaults.map { DropdownOption(it.code, it.label) }
-    }
-    val engineOptions = remember {
-        listOf(
-            DropdownOption(MODE_WEB, "Web (like desktop)"),
-            DropdownOption(MODE_AUTO, "Auto (web-first)"),
-            DropdownOption(MODE_EXO, "Native (experimental)"),
-        )
     }
 
     fun play(episode: Episode? = null) {
         scope.launch {
             settings.setPlayerSource(sourceId)
-            settings.setPreferredQuality(quality)
             settings.setSubtitleLang(subLang)
-            settings.setPlayerMode(playerMode)
             val audio = settings.getAnimeAudio()
             val debug = settings.getPlayerDebug()
             var playSource = sourceId
@@ -178,34 +153,23 @@ fun DetailScreen(
             var preferAnime = false
             if (isAnime) {
                 anilistId = runCatching { AniListClient().findId(title) }.getOrNull()
-                preferAnime = anilistId != null && PlayerSources.byId(playSource).supportsAnime &&
-                    !PlayerSources.byId(playSource).nativeHls
-                if (playSource == "hianime") {
-                    preferAnime = false
-                } else if (!preferAnime && PlayerSources.byId("vidnest").supportsAnime && anilistId != null &&
-                    playSource != "hianime"
-                ) {
-                    if (PlayerSources.byId(playSource).animeUrl == null && !PlayerSources.byId(playSource).nativeHls) {
-                        playSource = "vidnest"
-                        preferAnime = true
-                    }
+                if (anilistId != null) {
+                    // Only some providers have an AniList route; fall back to Vidnest for the rest.
+                    if (PlayerSources.byId(playSource).animeUrl == null) playSource = "vidnest"
+                    preferAnime = PlayerSources.byId(playSource).supportsAnime
                 }
             }
-            val url = if (PlayerSources.byId(playSource).nativeHls) {
-                ""
-            } else {
-                PlayerSources.buildUrl(
-                    sourceId = playSource,
-                    mediaType = mediaType,
-                    tmdbId = id,
-                    season = episode?.seasonNumber ?: if (mediaType == "tv") season else null,
-                    episode = episode?.episodeNumber,
-                    subtitleLang = subLang.takeIf { it != "off" },
-                    anilistId = anilistId,
-                    animeAudio = audio,
-                    preferAnimeRoute = preferAnime,
-                )
-            }
+            val url = PlayerSources.buildUrl(
+                sourceId = playSource,
+                mediaType = mediaType,
+                tmdbId = id,
+                season = episode?.seasonNumber ?: if (mediaType == "tv") season else null,
+                episode = episode?.episodeNumber,
+                subtitleLang = subLang.takeIf { it != "off" },
+                anilistId = anilistId,
+                animeAudio = audio,
+                preferAnimeRoute = preferAnime,
+            )
             settings.addHistory(
                 HistoryEntry(
                     id = id,
@@ -223,15 +187,7 @@ fun DetailScreen(
                     putExtra(PlayerActivity.EXTRA_URL, url)
                     putExtra(PlayerActivity.EXTRA_TITLE, title)
                     putExtra(PlayerActivity.EXTRA_SOURCE, playSource)
-                    putExtra(PlayerActivity.EXTRA_QUALITY, quality)
-                    putExtra(PlayerActivity.EXTRA_IS_ANIME, isAnime)
-                    putExtra(
-                        PlayerActivity.EXTRA_EPISODE,
-                        episode?.episodeNumber ?: 1,
-                    )
-                    putExtra(PlayerActivity.EXTRA_ANIME_AUDIO, audio)
                     putExtra(PlayerActivity.EXTRA_SUBTITLE_LANG, subLang)
-                    putExtra(PlayerActivity.EXTRA_PLAYER_MODE, playerMode)
                     putExtra(PlayerActivity.EXTRA_PLAYER_DEBUG, debug)
                 },
             )
@@ -354,30 +310,6 @@ fun DetailScreen(
                     .padding(horizontal = 40.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                // Engine first — then only the knobs that matter for that engine.
-                TvDropdown(
-                    label = "Player engine",
-                    value = playerMode,
-                    options = engineOptions,
-                    onSelect = {
-                        playerMode = it
-                        scope.launch { settings.setPlayerMode(it) }
-                    },
-                    modifier = Modifier.fillMaxWidth(0.45f),
-                )
-
-                val webLike = playerMode == MODE_WEB || playerMode == MODE_AUTO
-                val nativeLike = playerMode == MODE_EXO || playerMode == MODE_AUTO
-                Text(
-                    text = when (playerMode) {
-                        MODE_EXO -> "Native player settings"
-                        MODE_AUTO -> "Auto settings (web first; quality applies if native HLS is used)"
-                        else -> "Web player settings"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Muted,
-                )
-
                 Text("Source", style = MaterialTheme.typography.labelMedium, color = Muted)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(sourceOptions, key = { it.value }) { option ->
@@ -393,47 +325,16 @@ fun DetailScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    if (webLike) {
-                        TvDropdown(
-                            label = "Subtitle language",
-                            value = subLang,
-                            options = languageOptions,
-                            onSelect = {
-                                subLang = it
-                                scope.launch { settings.setSubtitleLang(it) }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (nativeLike) {
-                        TvDropdown(
-                            label = "Quality",
-                            value = quality,
-                            options = qualityOptions,
-                            onSelect = {
-                                quality = it
-                                scope.launch { settings.setPreferredQuality(it) }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (playerMode == MODE_EXO) {
-                            TvDropdown(
-                                label = "Preferred subtitle",
-                                value = subLang,
-                                options = languageOptions,
-                                onSelect = {
-                                    subLang = it
-                                    scope.launch { settings.setSubtitleLang(it) }
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
+                TvDropdown(
+                    label = "Subtitle language",
+                    value = subLang,
+                    options = languageOptions,
+                    onSelect = {
+                        subLang = it
+                        scope.launch { settings.setSubtitleLang(it) }
+                    },
+                    modifier = Modifier.fillMaxWidth(0.45f),
+                )
 
                 if (mediaType == "tv") {
                     val seasons = tv?.seasons?.filter { it.seasonNumber > 0 }.orEmpty()
